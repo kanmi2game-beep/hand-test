@@ -75,6 +75,16 @@ export function split(edge, w, h, level) {
   return { frames, pieces }
 }
 
+// Pieces on one line, no further apart than a letter and a half, as one.
+export function joined(pieces) {
+  const lines = []
+  for (const p of [...pieces].sort((a, b) => a[0] - b[0])) {
+    const line = lines.find(q => { const high = Math.max(p[3] - p[1], q[3] - q[1]); return p[0] - q[2] < 1.5 * high && Math.min(p[3], q[3]) - Math.max(p[1], q[1]) > -0.1 * high && Math.max(p[3], q[3]) - Math.min(p[1], q[1]) < 1.5 * high })
+    if (line) { line[1] = Math.min(line[1], p[1]); line[2] = Math.max(line[2], p[2]); line[3] = Math.max(line[3], p[3]) } else lines.push([...p])
+  }
+  return lines
+}
+
 const inside = (a, b) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3]
 
 // ---- what is written on them --------------------------------------------------
@@ -111,10 +121,10 @@ export class Reader {
     return name.length > 1 || name && sure / n >= SURE ? name : ''
   }
 
-  // Every part inside `area` of the canvas: its readings, its box, and the box to press.
-  async parts(canvas, area = [0, 0, canvas.width, canvas.height]) {
+  // Every part inside `area` of the canvas: its readings, its box, and the box to press. lines: words beside each other are one part.
+  async parts(canvas, area = [0, 0, canvas.width, canvas.height], lines = false) {
     const [L, T, R, B] = area, w = R - L, h = B - T
-    const edge = edges(canvas.getContext('2d').getImageData(L, T, w, h)), { frames } = split(edge, w, h, FAINT), { pieces } = split(edge, w, h, CLEAR), found = []
+    const edge = edges(canvas.getContext('2d').getImageData(L, T, w, h)), { frames } = split(edge, w, h, FAINT), pieces = (lines ? joined : p => p)(split(edge, w, h, CLEAR).pieces), found = []
     for (const box of pieces) {
       const names = new Set(), there = b => [b[0] + L, b[1] + T, b[2] + L, b[3] + T]
       for (const around of AROUND) names.add(await this.read(canvas, there(box), around))

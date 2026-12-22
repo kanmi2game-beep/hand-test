@@ -8,6 +8,12 @@ button{font:inherit;padding:8px 20px;border:1px solid #b9aebf;border-radius:8px;
 #arena{position:relative;height:340px;margin-top:14px;background:#fff;border:1px solid #d9d0dc;border-radius:10px;overflow:hidden}
 #goal{position:absolute;width:64px;height:40px;padding:0;border:0;border-radius:6px;background:#ff00aa;color:#ff00aa;display:none}
 fieldset{border:1px solid #d9d0dc;border-radius:10px;margin:18px 0 0;padding:10px 16px}label{display:block;margin:6px 0}input[type=text]{font:inherit;width:min(100%,560px);box-sizing:border-box;padding:6px 10px;border:1px solid #b9aebf;border-radius:6px}
+#stage{position:fixed;inset:0;z-index:9;background:#fff;user-select:none}#stage[hidden]{display:none}
+/* no blinking line in the fields: the pointer is known by what changes near it */
+.panel{position:absolute;inset:16px 4% auto;height:min(520px,calc(100% - 36px));box-sizing:border-box;padding:24px 40px;border:2px solid #555;caret-color:transparent}
+.line{font-size:28px;margin-bottom:22px}.field{display:block;font:24px "Yu Gothic UI","Noto Sans JP",sans-serif;width:260px;height:48px;box-sizing:border-box;padding:0 16px;border:2px solid #777}.long{width:min(100%,720px)}.end{display:block;margin-top:56px;min-width:140px}
+.text{font-size:20px;padding:10px 44px;margin-bottom:34px;border:1px solid #999;white-space:nowrap;overflow:hidden;user-select:text}
+.list{height:calc(100% - 64px);overflow-y:auto;border:1px solid #777;box-sizing:border-box}.row{font-size:20px;line-height:46px;padding:0 44px;border-bottom:1px solid #ddd}.dot{position:absolute;border-radius:50%;background:#ff00aa}
 #said{white-space:pre-wrap;min-height:3.4em}
 </style>
 <main><h1>自動カーソル</h1>
@@ -20,5 +26,6 @@ fieldset{border:1px solid #d9d0dc;border-radius:10px;margin:18px 0 0;padding:10p
 <label>保存する名前（空なら、サイトの名前のまま）<br><input type="text" id="name"></label>
 <label><input type="radio" name="pick" checked> いちばん大きい写真</label><label><input type="radio" name="pick" id="pointing"> 自分で指す（ページが開いたら、6 秒のうちに写真の上へカーソルを置く）</label>
 <button id="keep" disabled>とってきて</button></fieldset>
-<div id="arena" hidden><button id="goal" aria-label="的"></button></div></main>
+<fieldset id="tests"><legend>テスト</legend><button data-kind="sums" disabled>計算</button> <button data-kind="aim" disabled>エイム</button> <button data-kind="copy" disabled>文字コピー</button> <button data-kind="scroll" disabled>スクロール</button> <button data-kind="" disabled>全部</button></fieldset>
+<div id="arena" hidden><button id="goal" aria-label="的"></button></div></main><div id="stage" hidden></div>
 <script type="module" src="page.js"></script></html>

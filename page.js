@@ -1,8 +1,10 @@
 import { Errand, fileStem, webAddress } from './errand.js'
 import { Eyes, Hand, LetGo, press, Stretch, wait } from './body.js'
 import { Reader } from './reading.js'
+import { Solver } from './solve.js'
+import { COLOUR, KINDS, show } from './trials.js'
 
-const $ = id => document.getElementById(id), COLOUR = [255, 0, 170]
+const $ = id => document.getElementById(id)
 const WORDS = {
   no_serial: 'このブラウザーは、基板とつながる機能を持っていないみたい。', none_chosen: '基板が選ばれなかったよ。一覧に何も無ければ、挿し直してみて。',
   serial_refused: '基板とつなぐことが、この機器では許されていないみたい。', other_port: '基板の別の口だったよ。もう一度押して、もう片方を選んでね。',
@@ -12,6 +14,7 @@ const WORDS = {
   bad_address: 'ページの場所は https:// から始まる物を入れてね。', popup_blocked: '新しいタブを開けなかったよ。Chrome の「ポップアップをブロック」を、このページだけ許可してね。',
   no_letters: '字を読む目を用意できなかったよ。ネットにつながっているか見てね。', nothing_happened: '画面が変わらなかったから、止まったよ。', no_pictures: '保存できそうな大きさの写真が見つからなかったよ。',
   cannot_save_here: '右クリックしても「名前を付けて画像を保存」が見つからなかったよ。', no_save_window: '保存の窓が出なかったよ。', save_unsure: '保存の窓が閉じなかったよ。同じ名前がもうあるなど、何か聞かれていないか見てね。',
+  cannot_read: '問題の字を、うまく読めなかったよ。', no_field: '書く場所が見つからなかったよ。', not_typed: '打った字が入らなかったよ。', not_marked: '文を選べなかったよ。', not_in_list: '最後まで動かしたけど、見つからなかったよ。',
   missed_target: '的に乗れなかったから、押さなかったよ。', stopped: '止めたよ。',
 }
 let hand, eyes, reader, busy = false, feel = null
@@ -20,7 +23,8 @@ const say = (id, text) => { $(id).textContent = text }
 const why = e => WORDS[e.code] ?? `思わぬ所で止まったよ（${e.name}: ${e.message}）。`
 // How this device stretches the mouse, learned once here.
 const remembered = () => { try { return JSON.parse(localStorage.stretch) } catch { return {} } }
-const ready = () => { $('go').disabled = !(hand && eyes) || busy; $('back').disabled = !eyes || busy; $('copy').disabled = busy; $('keep').disabled = !(hand && eyes && reader && Object.keys(hand.stretch.known).length) || busy }
+const tests = document.querySelectorAll('#tests button')
+const ready = () => { $('go').disabled = !(hand && eyes) || busy; $('back').disabled = !eyes || busy; $('copy').disabled = busy; $('keep').disabled = !(hand && eyes && reader && Object.keys(hand.stretch.known).length) || busy; for (const b of tests) b.disabled = !(hand && eyes && reader) || busy }
 
 // Counted from the corner of the screen this page is on, as the video is.
 addEventListener('mousemove', e => { feel = { x: e.screenX - (screen.availLeft ?? 0), y: e.screenY - (screen.availTop ?? 0) } })
@@ -43,13 +47,37 @@ $('eyes').onclick = async () => {
   } catch (e) { result.eyes = e.code ?? String(e); say('eyes_said', why(e)) }
   ready()
 }
+async function learn() {
+  if (!Object.keys(hand.stretch.known).length) { say('said', '手の動き方を覚えているよ…'); await hand.learn(() => feel); localStorage.stretch = JSON.stringify(hand.stretch.known) }
+  result.stretch = hand.stretch.known
+}
+// One trial, or all of them. The side that does it gets the hand, the eyes and the reader, and nothing of the page.
+for (const button of tests) button.onclick = async () => {
+  busy = true; hand.stopped = false; ready()
+  const told = []; result.trials = {}
+  try {
+    await learn()
+    for (const kind of button.dataset.kind ? [button.dataset.kind] : Object.keys(KINDS)) {
+      const solver = new Solver(hand, eyes, reader), before = eyes.look()
+      hand.place = { ...feel }
+      const score = show($('stage'), kind), began = performance.now()
+      let stopped
+      try { await solver.open(before); await solver[kind]() } catch (e) { stopped = e } finally { $('stage').hidden = true }
+      const seconds = Math.round((performance.now() - began) / 100) / 10
+      result.trials[kind] = { ...score, seconds, ...(stopped && { stopped: stopped.code ?? String(stopped) }) }
+      told.push(`${KINDS[kind]}：${score.right}/${score.total}${score.wrong ? `（まちがい ${score.wrong}）` : ''}　${seconds} 秒${stopped ? '　' + why(stopped) : ''}`)
+      if (['stopped', 'usb_gone', 'screen_closed'].includes(stopped?.code)) break
+      await wait(400)
+    }
+  } catch (e) { result.trials.stopped = e.code ?? String(e); told.push(why(e)) }
+  say('said', told.join('\n')); busy = false; ready()
+}
 $('go').onclick = async () => {
   busy = true; hand.stopped = false; ready(); result.presses = []
-  $('errand').hidden = true; $('arena').hidden = false  // the targets must be in view
+  $('errand').hidden = $('tests').hidden = true; $('arena').hidden = false  // the targets must be in view
   const goal = $('goal'), arena = $('arena')
   try {
-    if (!Object.keys(hand.stretch.known).length) { say('said', '手の動き方を覚えているよ…'); await hand.learn(() => feel); localStorage.stretch = JSON.stringify(hand.stretch.known) }
-    result.stretch = hand.stretch.known
+    await learn()
     for (let i = 0; i < 5; i++) {
       hand.place = { ...feel }
       goal.style.cssText = `display:block;left:${20 + Math.random() * (arena.clientWidth - 110)}px;top:${20 + Math.random() * (arena.clientHeight - 80)}px`
@@ -64,7 +92,7 @@ $('go').onclick = async () => {
     const good = result.presses.filter(p => p.hit)
     say('said', `${good.length}/5 回、押せたよ。1 回 ${(good.reduce((s, p) => s + p.ms, 0) / 1000 / (good.length || 1)).toFixed(1)} 秒くらい。`)
   } catch (e) { result.stopped = e.code ?? String(e); say('said', why(e)) }
-  goal.style.display = 'none'; $('arena').hidden = true; $('errand').hidden = false; busy = false; ready()
+  goal.style.display = 'none'; $('arena').hidden = true; $('errand').hidden = $('tests').hidden = false; busy = false; ready()
 }
 // The page is opened by a press of the user, in a tab of its own; this page goes on working behind it.
 $('keep').onclick = async () => {
