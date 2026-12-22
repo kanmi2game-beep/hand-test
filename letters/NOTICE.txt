@@ -1,0 +1,2 @@
+ort.wasm.min.mjs, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm: onnxruntime-web 1.31.1, Copyright (c) Microsoft Corporation, MIT License. https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+PP-OCRv6_rec_small.onnx: from rapidocr 3.10.1, Apache License 2.0. See LICENSE and MODEL_LICENSES.md

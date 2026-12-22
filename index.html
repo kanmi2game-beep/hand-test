@@ -1,0 +1,24 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width">
+<title>自動カーソル</title>
+<style>
+body{margin:0;font:16px/1.7 "Yu Gothic UI","Noto Sans JP",sans-serif;background:#f7f4ef;color:#3b3540}
+main{max-width:860px;margin:0 auto;padding:20px 24px}h1{font-size:20px;margin:0 0 4px}p{margin:4px 0 14px}
+button{font:inherit;padding:8px 20px;border:1px solid #b9aebf;border-radius:8px;background:#fff;color:inherit;cursor:pointer}button:disabled{opacity:.45;cursor:default}
+.step{display:flex;gap:14px;align-items:center;margin:8px 0}.step button{min-width:210px}
+#arena{position:relative;height:340px;margin-top:14px;background:#fff;border:1px solid #d9d0dc;border-radius:10px;overflow:hidden}
+#goal{position:absolute;width:64px;height:40px;padding:0;border:0;border-radius:6px;background:#ff00aa;color:#ff00aa;display:none}
+fieldset{border:1px solid #d9d0dc;border-radius:10px;margin:18px 0 0;padding:10px 16px}label{display:block;margin:6px 0}input[type=text]{font:inherit;width:min(100%,560px);box-sizing:border-box;padding:6px 10px;border:1px solid #b9aebf;border-radius:6px}
+#said{white-space:pre-wrap;min-height:3.4em}
+</style>
+<main><h1>自動カーソル</h1>
+<div class="step"><button id="hand">1. 基板とつなぐ</button><span id="hand_said"></span></div>
+<div class="step"><button id="eyes">2. 画面を見せる</button><span id="eyes_said"></span></div>
+<div class="step"><button id="go" disabled>3. 的を 5 回押させる</button><button id="back" disabled>4. 裏でも見えるか</button><button id="copy" disabled style="min-width:0">結果をコピー</button></div>
+<div id="said">動いている間は、マウスに触らない。止めるときは、Esc か、基板を抜く。</div>
+<fieldset id="errand"><legend>写真を保存</legend>
+<label>ページの場所（URL）<br><input type="text" id="url" placeholder="https://"></label>
+<label>保存する名前（空なら、サイトの名前のまま）<br><input type="text" id="name"></label>
+<label><input type="radio" name="pick" checked> いちばん大きい写真</label><label><input type="radio" name="pick" id="pointing"> 自分で指す（ページが開いたら、6 秒のうちに写真の上へカーソルを置く）</label>
+<button id="keep" disabled>とってきて</button></fieldset>
+<div id="arena" hidden><button id="goal" aria-label="的"></button></div></main>
+<script type="module" src="page.js"></script></html>
