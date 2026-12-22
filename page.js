@@ -22,7 +22,7 @@ const result = { browser: navigator.userAgent, screen: [screen.width, screen.hei
 const say = (id, text) => { $(id).textContent = text }
 const why = e => WORDS[e.code] ?? `思わぬ所で止まったよ（${e.name}: ${e.message}）。`
 // How this device stretches the mouse, learned once here.
-const remembered = () => { try { return JSON.parse(localStorage.stretch) } catch { return {} } }
+const remembered = () => { try { return JSON.parse(localStorage.stretch2) } catch { return {} } }
 const tests = document.querySelectorAll('#tests button')
 const ready = () => { $('go').disabled = !(hand && eyes) || busy; $('back').disabled = !eyes || busy; $('copy').disabled = busy; $('keep').disabled = !(hand && eyes && reader && Object.keys(hand.stretch.known).length) || busy; for (const b of tests) b.disabled = !(hand && eyes && reader) || busy }
 
@@ -48,7 +48,7 @@ $('eyes').onclick = async () => {
   ready()
 }
 async function learn() {
-  if (!Object.keys(hand.stretch.known).length) { say('said', '手の動き方を覚えているよ…'); await hand.learn(() => feel); localStorage.stretch = JSON.stringify(hand.stretch.known) }
+  if (!Object.keys(hand.stretch.known).length) { say('said', '手の動き方を覚えているよ…'); await hand.learn(() => feel); localStorage.stretch2 = JSON.stringify(hand.stretch.known) }
   result.stretch = hand.stretch.known
 }
 // One trial, or all of them. The side that does it gets the hand, the eyes and the reader, and nothing of the page.
@@ -58,13 +58,13 @@ for (const button of tests) button.onclick = async () => {
   try {
     await learn()
     for (const kind of button.dataset.kind ? [button.dataset.kind] : Object.keys(KINDS)) {
-      const solver = new Solver(hand, eyes, reader), before = eyes.look()
+      const solver = new Solver(hand, eyes, reader), before = eyes.look(), frames = eyes.count
       hand.place = { ...feel }
       const score = show($('stage'), kind), began = performance.now()
       let stopped
       try { await solver.open(before); await solver[kind]() } catch (e) { stopped = e } finally { $('stage').hidden = true }
       const seconds = Math.round((performance.now() - began) / 100) / 10
-      result.trials[kind] = { ...score, seconds, ...(stopped && { stopped: stopped.code ?? String(stopped) }) }
+      result.trials[kind] = { ...score, seconds, fps: Math.round((eyes.count - frames) / seconds * 10) / 10, notes: solver.notes, ...(stopped && { stopped: stopped.code ?? String(stopped) }) }
       told.push(`${KINDS[kind]}：${score.right}/${score.total}${score.wrong ? `（まちがい ${score.wrong}）` : ''}　${seconds} 秒${stopped ? '　' + why(stopped) : ''}`)
       if (['stopped', 'usb_gone', 'screen_closed'].includes(stopped?.code)) break
       await wait(400)

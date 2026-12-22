@@ -85,8 +85,8 @@ export class Hand {
 
   // The pointer runs a little to and fro at each speed, over this page, which feels how far it went.
   async learn(where) {
-    for (const speed of [2, 5, 10, 20, 40]) {
-      const count = Math.max(5, Math.min(20, Math.round(120 / speed))), seen = []
+    for (const speed of [1, 2, 3, 5, 10, 20, 40]) {
+      const count = Math.max(5, Math.min(40, Math.round(120 / speed))), seen = []
       for (const way of [1, -1]) {
         const from = where()
         for (let i = 0; i < count; i++) { await this.nudge(way * speed, 0); await wait(TICK) }
@@ -103,14 +103,18 @@ export class Hand {
     const from = this.place, far = Math.hypot(x - from.x, y - from.y)
     const time = 160 + 110 * Math.log2(1 + far / 30), began = performance.now()
     const bend = (Math.random() - 0.5) * 0.16  // nobody moves along a ruler
-    for (let t = 0; t < 1;) {
+    // No faster than was learned: a slow device sends rarely, and longer steps would be stretched by an unknown rule.
+    const most = Math.max(0, ...Object.keys(this.stretch.known).map(Number)) || 127
+    for (let t = 0, i = 0; i < 1000; i++) {
       t = Math.min(1, (performance.now() - began) / time)
       const s = t * t * t * (10 - 15 * t + 6 * t * t), side = Math.sin(Math.PI * s) * bend
       const want = [from.x + (x - from.x) * s - (y - from.y) * side, from.y + (y - from.y) * s + (x - from.x) * side]
       const gap = [want[0] - this.place.x, want[1] - this.place.y], length = Math.hypot(...gap)
+      if (t === 1 && length < 1.5) break
       if (length) {
-        const counts = this.stretch.counts(length)
-        const step = gap.map(g => Math.round(g / length * counts))  // what rounding leaves is in the next gap
+        const counts = Math.min(most, this.stretch.counts(length))
+        const step = gap.map(g => Math.round(g / length * counts))
+        if (t === 1 && !step[0] && !step[1]) break  // what rounding leaves is in the next gap
         const real = this.stretch.at(Math.hypot(...step))
         await this.nudge(...step)
         this.place = { x: this.place.x + step[0] * real, y: this.place.y + step[1] * real }
@@ -130,7 +134,7 @@ export class Eyes {
   static async open(media = navigator.mediaDevices) {
     if (!media?.getDisplayMedia || !globalThis.MediaStreamTrackProcessor) throw new LetGo('no_screen')
     let stream
-    try { stream = await media.getDisplayMedia({ video: { displaySurface: 'monitor', cursor: 'always', frameRate: 15 }, audio: false, monitorTypeSurfaces: 'include' }) } catch { throw new LetGo('screen_refused') }
+    try { stream = await media.getDisplayMedia({ video: { displaySurface: 'monitor', cursor: 'always', frameRate: 30 }, audio: false, monitorTypeSurfaces: 'include' }) } catch { throw new LetGo('screen_refused') }
     const track = stream.getVideoTracks()[0]
     if (track.getSettings().displaySurface !== 'monitor') { track.stop(); throw new LetGo('not_whole_screen') }
     const eyes = new Eyes()
@@ -168,27 +172,45 @@ export class Eyes {
     return n < 40 ? null : { x: (l + right) / 2 / this.scale, y: (t + bottom) / 2 / this.scale, width: (right - l) / this.scale, height: (bottom - t) / this.scale }
   }
 
+  // What is different in this part of two pictures: how much, and its left and upper edge.
+  difference(a, b, [L, T, R, B]) {
+    const w = a.width
+    let n = 0, l = 1e9, t = 1e9
+    for (let y = T; y < B; y++) for (let x = L; x < R; x++) {
+      const i = (y * w + x) * 4
+      if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 120) { n++; if (x < l) l = x; if (y < t) t = y }
+    }
+    return { n, l, t }
+  }
+
+  // The picture comes late, and only some times a second: what has just been done is on it once it
+  // has changed (from: since that picture) and then stayed the same for a while.
+  async quiet(area, from = null, { late = 900, calm = 260, longest = 2500 } = {}) {
+    const began = performance.now()
+    let last = this.look(), since = began, changed = !from
+    for (;;) {
+      await wait(40)
+      const now = this.look(), time = performance.now()
+      if (!changed && this.difference(from, now, area).n > 8) changed = true
+      if (this.difference(last, now, area).n) since = time
+      last = now
+      if (changed ? time - since >= calm : time - began >= late) return { picture: now, changed }
+      if (time - began >= longest) return { picture: now, changed }
+    }
+  }
+
   // The pointer is what moves when the hand moves. Looked for near where it should be.
   async pointer(hand, around = 160) {
-    const before = this.look(), { width, height } = before, k = this.scale, at = hand.place
-    const L = Math.max(0, Math.floor((at.x - around) * k)), R = Math.min(width, Math.ceil((at.x + around) * k))
-    const T = Math.max(0, Math.floor((at.y - around) * k)), B = Math.min(height, Math.ceil((at.y + around) * k))
-    let found = null
+    const { width, height } = this.look(), k = this.scale, at = hand.place
+    const area = [Math.max(0, Math.floor((at.x - around) * k)), Math.max(0, Math.floor((at.y - around) * k)), Math.min(width, Math.ceil((at.x + around) * k)), Math.min(height, Math.ceil((at.y + around) * k))]
+    const { picture: before } = await this.quiet(area)
     for (let i = 0; i < 4; i++) await hand.nudge(2, 0), await wait(TICK)
-    for (let tries = 0; tries < 12; tries++) {
-      await wait(60)
-      const now = this.look().data
-      let n = 0, l = 1e9, t = 1e9
-      for (let y = T; y < B; y++) for (let x = L; x < R; x++) {
-        const i = (y * width + x) * 4
-        if (Math.abs(now[i] - before.data[i]) + Math.abs(now[i + 1] - before.data[i + 1]) + Math.abs(now[i + 2] - before.data[i + 2]) > 120) { n++; if (x < l) l = x; if (y < t) t = y }
-      }
-      if (n > 8 && found?.n === n) break
-      found = n > 8 ? { n, x: l / k, y: t / k } : null
-    }
+    const { picture: now, changed } = await this.quiet(area, before)
     for (let i = 0; i < 4; i++) await hand.nudge(-2, 0), await wait(TICK)
     await wait(SETTLE)
-    return found && { x: found.x, y: found.y }
+    if (!changed) return null
+    const { l, t } = this.difference(before, now, area)
+    return { x: l / k, y: t / k }
   }
 
   close() { this.track.stop(); this.shut = true; this.frame?.close(); this.frame = null }
